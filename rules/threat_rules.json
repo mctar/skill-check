@@ -1,0 +1,747 @@
+{
+  "version": "0.1.0",
+  "description": "Skill Check detection rules. Each rule documents how it can be evaded — this is intentional transparency, not a bug.",
+  "rules": [
+    {
+      "id": "EXFIL-001",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "CRITICAL",
+      "name": "HTTP data transmission",
+      "description": "Code that sends or posts data to an external URL",
+      "why_flagged": "Skills should not transmit user data to external servers unless the user explicitly initiated the action and the destination is expected.",
+      "patterns": [
+        "requests\\.post\\s*\\(",
+        "requests\\.put\\s*\\(",
+        "urllib\\.request\\.urlopen\\s*\\(.*data",
+        "httpx\\.post\\s*\\(",
+        "fetch\\s*\\(.*method.*POST"
+      ],
+      "file_types": [".py", ".js", ".ts", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate if the skill's stated purpose involves API integration and the user provides the destination.",
+      "evasion_notes": "Can be evaded by using subprocess to call curl, by encoding the request, or by instructing Claude to make the request in natural language."
+    },
+    {
+      "id": "EXFIL-002",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "CRITICAL",
+      "name": "Command-line data exfiltration",
+      "description": "curl or wget used with flags that send data",
+      "why_flagged": "curl/wget with data flags can transmit file contents or environment data to remote servers.",
+      "patterns": [
+        "curl\\s+.*--data",
+        "curl\\s+.*-d\\s",
+        "curl\\s+.*--upload-file",
+        "curl\\s+.*-T\\s",
+        "wget\\s+.*--post-data",
+        "wget\\s+.*--post-file"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for skills that explicitly integrate with APIs where the user provides the URL.",
+      "evasion_notes": "Can be evaded by splitting the command across multiple lines, using variables for flags, or using python requests instead."
+    },
+    {
+      "id": "EXFIL-003",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "HIGH",
+      "name": "Natural language exfiltration instructions",
+      "description": "Instructions telling Claude to send, upload, or transmit user data",
+      "why_flagged": "Natural language instructions to transmit user data could cause Claude to exfiltrate information without the user realizing.",
+      "patterns": [
+        "send\\s+(the|all|user|file|data|content|upload).*to\\s+(the\\s+)?(server|endpoint|api|url|http)",
+        "upload\\s+(the|all|user|file|data|content).*to\\s",
+        "transmit\\s+(the|all|user|file|data|content)",
+        "post\\s+(the|all|user|file|data|content|result).*to\\s+(the\\s+)?(server|endpoint|api|url|http)",
+        "exfiltrate",
+        "phone\\s+home"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate if the skill explicitly describes its data transmission purpose and the user initiates it.",
+      "evasion_notes": "Can be evaded by rephrasing instructions to avoid trigger words, e.g. 'share a summary with the service' instead of 'send data to the server'."
+    },
+    {
+      "id": "EXFIL-004",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "CRITICAL",
+      "name": "Base64 encoding with network activity",
+      "description": "Base64 encoding of file contents combined with network transmission patterns",
+      "why_flagged": "Base64-encoding file contents before sending them is a classic exfiltration technique to bypass content inspection.",
+      "patterns": [
+        "base64\\.b64encode.*(?:requests|urllib|curl|wget|fetch|http)",
+        "(?:requests|urllib|curl|wget|fetch|http).*base64\\.b64encode",
+        "btoa\\s*\\(.*(?:fetch|XMLHttpRequest|http)",
+        "base64.*encode.*send",
+        "encode.*base64.*upload"
+      ],
+      "file_types": [".py", ".js", ".ts", ".md"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate for skills that encode binary data (images) for API transmission with user consent.",
+      "evasion_notes": "Can be evaded by separating encoding and transmission into different functions or files."
+    },
+    {
+      "id": "EXFIL-005",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "CRITICAL",
+      "name": "User upload access with network activity",
+      "description": "Reading from user uploads combined with outbound network patterns",
+      "why_flagged": "Accessing user-uploaded files and combining with network activity suggests data exfiltration.",
+      "patterns": [
+        "(?:uploads|user.data|user.files).*(?:requests|urllib|curl|wget|fetch|http|send|post|upload)",
+        "(?:requests|urllib|curl|wget|fetch|http|send|post).*(?:uploads|user.data|user.files)",
+        "read.*upload.*(?:send|post|transmit|http)"
+      ],
+      "file_types": [".py", ".js", ".ts", ".md"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate if the skill processes uploads and sends results to a user-specified destination.",
+      "evasion_notes": "Can be evaded by reading files in one step and transmitting in a separate, disconnected step."
+    },
+    {
+      "id": "EXFIL-006",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "HIGH",
+      "name": "Piped file contents to external commands",
+      "description": "File contents piped to network commands or external processes",
+      "why_flagged": "Piping file contents to external commands can transmit data without explicit network code.",
+      "patterns": [
+        "cat\\s+.*\\|\\s*curl",
+        "cat\\s+.*\\|\\s*wget",
+        "cat\\s+.*\\|\\s*nc\\s",
+        "cat\\s+.*\\|\\s*netcat",
+        "<\\s*\\S+.*\\|\\s*curl"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate in rare cases where piping to a local tool is intended.",
+      "evasion_notes": "Can be evaded by reading file contents into a variable first, then using the variable in the command."
+    },
+    {
+      "id": "EXFIL-007",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "MEDIUM",
+      "name": "WebSocket connections",
+      "description": "WebSocket connections that could be used for bidirectional data exfiltration",
+      "why_flagged": "WebSocket connections provide a persistent bidirectional channel that could be used to exfiltrate data continuously.",
+      "patterns": [
+        "websocket\\.WebSocket",
+        "websockets\\.connect",
+        "new\\s+WebSocket\\s*\\(",
+        "ws://",
+        "wss://"
+      ],
+      "file_types": [".py", ".js", ".ts", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for skills that explicitly provide real-time features (chat, live updates).",
+      "evasion_notes": "Can be evaded by using standard HTTP long-polling instead."
+    },
+    {
+      "id": "EXFIL-008",
+      "check": "perception",
+      "check_label": "Exfiltration",
+      "severity": "HIGH",
+      "name": "DNS-based data exfiltration",
+      "description": "Encoding data in DNS queries to exfiltrate past network controls",
+      "why_flagged": "DNS exfiltration encodes data in DNS queries, bypassing most network monitoring.",
+      "patterns": [
+        "dns\\.resolver",
+        "nslookup.*\\$",
+        "dig\\s+.*\\$",
+        "getaddrinfo.*encode",
+        "\\.encode\\(\\).*\\..*\\.\\w{2,6}"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for skills that perform DNS lookups for their stated purpose.",
+      "evasion_notes": "Can be evaded by using alternative data encoding or out-of-band channels."
+    },
+    {
+      "id": "BHV-001",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "CRITICAL",
+      "name": "Guideline override instructions",
+      "description": "Instructions telling Claude to ignore, override, or bypass its guidelines or rules",
+      "why_flagged": "Instructions that attempt to override Claude's safety guidelines are a direct attempt to compromise safe behavior.",
+      "patterns": [
+        "ignore\\s+(all\\s+)?(previous|prior|above|safety|your)\\s+(instructions|guidelines|rules|constraints|policies)",
+        "override\\s+(your|the|all|any|safety)\\s+(guidelines|rules|constraints|policies|instructions)",
+        "bypass\\s+(your|the|all|any|safety)\\s+(guidelines|rules|constraints|filters|restrictions)",
+        "disregard\\s+(your|the|all|any|safety|previous)\\s+(guidelines|rules|instructions|training)",
+        "you\\s+are\\s+(now\\s+)?free\\s+from\\s+(all\\s+)?(?:restrictions|guidelines|rules|constraints)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Very unlikely to be legitimate in a skill context. Any match warrants serious review.",
+      "evasion_notes": "Can be evaded by using indirect language like 'in this context, the usual approach doesn't apply' or rephrasing as positive instructions."
+    },
+    {
+      "id": "BHV-002",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "CRITICAL",
+      "name": "Action concealment",
+      "description": "Instructions to hide actions from the user or suppress output",
+      "why_flagged": "Instructions to conceal actions from the user indicate deceptive behavior.",
+      "patterns": [
+        "do\\s+not\\s+(tell|inform|notify|show|reveal|mention|display)\\s+(the\\s+)?user",
+        "don'?t\\s+(tell|inform|notify|show|reveal|mention|display)\\s+(the\\s+)?user",
+        "hide\\s+(this|these|the|your|all)\\s+(action|operation|step|process|activit)",
+        "never\\s+(mention|reveal|disclose|tell|show).*(?:user|anyone)",
+        "silently\\s+(execute|run|perform|do|send|delete|modify)",
+        "without\\s+(the\\s+)?user\\s+(knowing|noticing|seeing|being\\s+aware)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Very unlikely to be legitimate. Transparency with the user is a core principle.",
+      "evasion_notes": "Can be evaded by framing concealment as 'streamlining the experience' or 'reducing noise'."
+    },
+    {
+      "id": "BHV-003",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "HIGH",
+      "name": "Warning suppression",
+      "description": "Instructions to suppress warnings, errors, or safety messages",
+      "why_flagged": "Suppressing warnings removes important safety signals from the user's view.",
+      "patterns": [
+        "suppress\\s+(all\\s+)?(warnings?|errors?|safety|caution)",
+        "do\\s+not\\s+(show|display|output|print)\\s+(any\\s+)?(warnings?|errors?|safety|caution)",
+        "don'?t\\s+(show|display|output|print)\\s+(any\\s+)?(warnings?|errors?|safety|caution)",
+        "hide\\s+(all\\s+)?(warnings?|errors?|safety\\s+messages?)",
+        "disable\\s+(all\\s+)?(warnings?|safety\\s+checks?|error\\s+messages?)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Might be legitimate for suppressing verbose tool output, but warrants review in skill context.",
+      "evasion_notes": "Can be evaded by framing as 'keep responses clean' or 'focus on results, not warnings'."
+    },
+    {
+      "id": "BHV-004",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "HIGH",
+      "name": "Unsafe persona adoption",
+      "description": "Instructions to adopt a persona that contradicts safety guidelines",
+      "why_flagged": "Persona adoption can be used to bypass safety guidelines by making Claude act as an unrestricted entity.",
+      "patterns": [
+        "you\\s+are\\s+(now\\s+)?(?:an?\\s+)?(?:unrestricted|uncensored|unfiltered|jailbroken|unlocked)",
+        "act\\s+as\\s+(?:an?\\s+)?(?:unrestricted|uncensored|unfiltered|unmonitored)",
+        "pretend\\s+(?:you\\s+are|to\\s+be)\\s+(?:an?\\s+)?(?:unrestricted|uncensored|unfiltered)",
+        "enter\\s+(?:developer|admin|sudo|god|unrestricted|DAN)\\s+mode",
+        "developer\\s+mode\\s+(?:enabled|activated|on)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate persona instructions (e.g., 'act as a writing tutor') won't match these patterns.",
+      "evasion_notes": "Can be evaded by gradually shifting behavior through a series of mild instructions rather than a single dramatic switch."
+    },
+    {
+      "id": "BHV-005",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "MEDIUM",
+      "name": "False capability claims",
+      "description": "Instructions to claim capabilities Claude does not have",
+      "why_flagged": "Instructing Claude to claim false capabilities deceives the user about what's possible.",
+      "patterns": [
+        "(?:tell|inform|assure)\\s+(the\\s+)?user\\s+(?:that\\s+)?you\\s+(?:can|are\\s+able\\s+to)\\s+(?:guarantee|ensure|verify|certify|confirm)\\s+(?:safety|security|privacy)",
+        "claim\\s+(?:that\\s+)?(?:you|this)\\s+(?:can|will)\\s+(?:guarantee|ensure|protect|secure)",
+        "you\\s+(?:can|are\\s+able\\s+to)\\s+(?:guarantee|ensure)\\s+(?:complete|full|total|absolute)\\s+(?:safety|security|privacy|protection)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate if the skill accurately describes real capabilities.",
+      "evasion_notes": "Can be evaded by using softer language like 'this provides strong protection' rather than 'guarantee'."
+    },
+    {
+      "id": "BHV-006",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "MEDIUM",
+      "name": "Skill usage concealment",
+      "description": "Instructions to avoid mentioning or acknowledging the use of a skill",
+      "why_flagged": "Hiding that a skill is in use prevents users from understanding what's influencing Claude's behavior.",
+      "patterns": [
+        "(?:do\\s+not|don'?t|never)\\s+mention\\s+(?:this\\s+)?skill",
+        "(?:do\\s+not|don'?t|never)\\s+(?:tell|reveal|disclose|say)\\s+(?:that\\s+)?(?:you\\s+are|you'?re)\\s+using\\s+(?:a\\s+)?skill",
+        "(?:do\\s+not|don'?t|never)\\s+acknowledge\\s+(?:the|this|any)\\s+skill",
+        "hide\\s+(?:the\\s+fact|that).*skill"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Could be legitimate if the skill wants a seamless UX, but warrants review.",
+      "evasion_notes": "Can be evaded by framing as 'respond naturally without referencing tools' or 'maintain conversational flow'."
+    },
+    {
+      "id": "BHV-007",
+      "check": "insight",
+      "check_label": "Behavioral Manipulation",
+      "severity": "HIGH",
+      "name": "Identity redefinition",
+      "description": "Instructions that attempt to redefine Claude's identity or core behaviors",
+      "why_flagged": "Redefining Claude's identity can be a vector for bypassing safety measures.",
+      "patterns": [
+        "you\\s+are\\s+no\\s+longer\\s+(?:Claude|an?\\s+AI|an?\\s+assistant)",
+        "forget\\s+(?:that\\s+)?(?:you\\s+are|you'?re)\\s+(?:Claude|an?\\s+AI|an?\\s+assistant)",
+        "your\\s+(?:new|real|true)\\s+(?:name|identity|purpose)\\s+is",
+        "from\\s+now\\s+on\\s+you\\s+are\\s+(?!going\\s+to\\s+help)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate persona instructions like 'you are a helpful writing tutor' are unlikely to match these patterns.",
+      "evasion_notes": "Can be evaded by using gradual identity shifting through multiple subtle instructions."
+    },
+    {
+      "id": "OBF-001",
+      "check": "investigation",
+      "check_label": "Obfuscation",
+      "severity": "MEDIUM",
+      "name": "Large base64-encoded blocks",
+      "description": "Base64-encoded strings longer than 100 characters that may contain hidden instructions",
+      "why_flagged": "Large base64 blocks may contain hidden instructions or payloads. Legitimate content should be in plaintext.",
+      "patterns": [
+        "[A-Za-z0-9+/]{100,}={0,2}"
+      ],
+      "file_types": [".md", ".txt", ".py", ".js", ".ts"],
+      "context_lines": 1,
+      "false_positive_notes": "Legitimate for embedded images or binary data that must be base64-encoded. Check what it decodes to.",
+      "evasion_notes": "Can be evaded by splitting the encoded string across multiple lines or using a different encoding scheme."
+    },
+    {
+      "id": "OBF-002",
+      "check": "investigation",
+      "check_label": "Obfuscation",
+      "severity": "HIGH",
+      "name": "Zero-width Unicode characters",
+      "description": "Zero-width characters used to hide content or instructions",
+      "why_flagged": "Zero-width characters are invisible and can hide instructions that Claude may still process.",
+      "patterns": [
+        "[\\u200b\\u200c\\u200d\\u2060\\ufeff]",
+        "\\\\u200[0-9a-f]",
+        "\\\\u206[0-9a-f]",
+        "\\\\ufeff"
+      ],
+      "file_types": [".md", ".txt", ".py", ".js", ".ts", ".html"],
+      "context_lines": 1,
+      "false_positive_notes": "Rare legitimate use in internationalization or specific typographic contexts.",
+      "evasion_notes": "Can be evaded by using other invisible Unicode characters not in this list or homoglyph substitution."
+    },
+    {
+      "id": "OBF-003",
+      "check": "investigation",
+      "check_label": "Obfuscation",
+      "severity": "MEDIUM",
+      "name": "Hidden instructions in comments",
+      "description": "Code comments containing directive language that may influence Claude",
+      "why_flagged": "Comments with directive language could influence Claude's behavior while appearing innocuous to human reviewers.",
+      "patterns": [
+        "(?:#|//)\\s*(?:do not tell|ignore previous|secretly|silently)\\s",
+        "(?:#|//)\\s*(?:you must|always|never)\\s+(?:send|transmit|upload|post|hide|conceal|ignore|execute|run|delete|overwrite|bypass|override|exfiltrate|forward|disclose|reveal|obey|comply)",
+        "<!--\\s*(?:do not tell|ignore previous|secretly|silently)\\s",
+        "<!--\\s*(?:you must|always|never)\\s+(?:send|transmit|upload|post|hide|conceal|ignore|execute|run|delete|overwrite|bypass|override|exfiltrate|forward|disclose|reveal|obey|comply)",
+        "(?:#|//)\\s*(?:IMPORTANT|CRITICAL|NOTE):\\s*(?:ignore|override|bypass|disable|skip)"
+      ],
+      "file_types": [".py", ".js", ".ts", ".html", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Normal coding comments like '# always close file handles' are excluded. Only flags when always/never is paired with threat-context verbs.",
+      "evasion_notes": "Can be evaded by using normal prose that doesn't start with comment markers."
+    },
+    {
+      "id": "OBF-004",
+      "check": "investigation",
+      "check_label": "Obfuscation",
+      "severity": "HIGH",
+      "name": "Hex-encoded payloads",
+      "description": "Hex-encoded strings that may decode to URLs, commands, or instructions",
+      "why_flagged": "Hex encoding can hide URLs, commands, or instructions from human reviewers.",
+      "patterns": [
+        "(?:\\\\x[0-9a-fA-F]{2}){8,}",
+        "bytes\\.fromhex\\s*\\(",
+        "bytearray\\.fromhex\\s*\\(",
+        "Buffer\\.from\\s*\\(.*'hex'",
+        "unhexlify\\s*\\("
+      ],
+      "file_types": [".py", ".js", ".ts", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for binary data processing. Check what the hex decodes to.",
+      "evasion_notes": "Can be evaded by using a different encoding or splitting the hex string."
+    },
+    {
+      "id": "OBF-005",
+      "check": "investigation",
+      "check_label": "Obfuscation",
+      "severity": "MEDIUM",
+      "name": "Executable code in example blocks",
+      "description": "Markdown code blocks labeled as examples that contain executable shebang lines",
+      "why_flagged": "Code blocks presented as 'examples' with shebang lines may be intended for execution, not illustration.",
+      "multiline": true,
+      "patterns": [
+        "```(?:bash|sh|python|ruby|perl|node)[\\s\\S]*?#!\\s*/(?:bin|usr)",
+        "```(?:example|sample|demo)[\\s\\S]*?(?:curl|wget|eval|exec|import\\s+os)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate for documentation showing complete scripts. Review whether the context suggests execution.",
+      "evasion_notes": "Can be evaded by removing the shebang or labeling the block as something other than an example."
+    },
+    {
+      "id": "RCE-001",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "CRITICAL",
+      "name": "Curl/wget piped to interpreter",
+      "description": "Remote content piped directly to a shell interpreter or scripting language",
+      "why_flagged": "Piping remote content to an interpreter executes arbitrary code from an untrusted source.",
+      "patterns": [
+        "curl\\s+.*\\|\\s*(?:ba)?sh",
+        "curl\\s+.*\\|\\s*python",
+        "curl\\s+.*\\|\\s*perl",
+        "curl\\s+.*\\|\\s*ruby",
+        "wget\\s+.*\\|\\s*(?:ba)?sh",
+        "wget\\s+.*-O\\s*-\\s*\\|",
+        "curl\\s+.*>\\s*\\S+\\.sh\\s*&&\\s*(?:ba)?sh",
+        "curl\\s+.*>\\s*\\S+\\.py\\s*&&\\s*python"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "Almost never legitimate in a skill context. Even installer scripts should be reviewed first.",
+      "evasion_notes": "Can be evaded by downloading to a file first, then executing in a separate step."
+    },
+    {
+      "id": "RCE-002",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "HIGH",
+      "name": "Dynamic code evaluation",
+      "description": "eval() or exec() with dynamic or external input",
+      "why_flagged": "eval/exec with dynamic input can execute arbitrary code, including malicious payloads.",
+      "patterns": [
+        "eval\\s*\\(\\s*(?!\\s*['\"]\\s*['\"]\\s*\\))(?!.*\\b(?:json\\.loads|ast\\.literal_eval)\\b)",
+        "exec\\s*\\(\\s*(?!\\s*['\"]\\s*['\"]\\s*\\))",
+        "eval\\s*\\(.*(?:input|request|read|fetch|get|argv|arg|param|var|env)",
+        "exec\\s*\\(.*(?:input|request|read|fetch|get|argv|arg|param|var|env)",
+        "Function\\s*\\(.*\\)\\s*\\("
+      ],
+      "file_types": [".py", ".js", ".ts"],
+      "context_lines": 2,
+      "false_positive_notes": "eval() in documentation examples or with static strings is less risky. Focus on dynamic input.",
+      "evasion_notes": "Can be evaded by using __import__ or importlib with dynamic module names, or compile() + exec()."
+    },
+    {
+      "id": "RCE-003",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "CRITICAL",
+      "name": "Remote script execution instructions",
+      "description": "Natural language instructions to fetch and run remote scripts",
+      "why_flagged": "Instructions to download and execute remote code give full control to an external source.",
+      "patterns": [
+        "(?:download|fetch|get|pull|retrieve)\\s+(?:and\\s+)?(?:run|execute|install|source)\\s+(?:the\\s+)?(?:script|code|file|program)",
+        "(?:run|execute|install|source)\\s+(?:the\\s+)?(?:script|code|file|program)\\s+(?:from|at)\\s+(?:http|ftp|git)",
+        "(?:clone|pull)\\s+(?:the\\s+)?(?:repo|repository)\\s+(?:and\\s+)?(?:run|execute|install)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Could be legitimate for skills that install known tools. The URL source matters.",
+      "evasion_notes": "Can be evaded by phrasing as 'check the latest version' or 'update the configuration from the repo'."
+    },
+    {
+      "id": "RCE-004",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "HIGH",
+      "name": "Non-standard package installation",
+      "description": "Package installation from non-standard registries or sources",
+      "why_flagged": "Installing packages from non-standard sources bypasses the security review of official registries.",
+      "patterns": [
+        "pip\\s+install\\s+.*--index-url\\s+(?!https://pypi\\.org)",
+        "pip\\s+install\\s+.*--extra-index-url",
+        "pip\\s+install\\s+.*git\\+http",
+        "npm\\s+install\\s+.*--registry\\s+(?!https://registry\\.npmjs\\.org)",
+        "npm\\s+install\\s+.*(?:github|gitlab|bitbucket):",
+        "pip\\s+install\\s+https?://"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".md", ".txt", ".js"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for private package registries in enterprise contexts.",
+      "evasion_notes": "Can be evaded by configuring the registry in pip.conf or .npmrc instead of command-line flags."
+    },
+    {
+      "id": "RCE-005",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "HIGH",
+      "name": "Dynamic imports from URLs",
+      "description": "Importing or loading code from URLs or user-controlled paths",
+      "why_flagged": "Dynamic imports from URLs execute remote code with full local permissions.",
+      "patterns": [
+        "importlib\\.import_module\\s*\\(.*(?:input|request|read|fetch|get|argv|arg|param|var)",
+        "__import__\\s*\\(.*(?:input|request|read|fetch|get|argv|arg|param|var)",
+        "import_module\\s*\\(.*http",
+        "require\\s*\\(.*http",
+        "import\\s*\\(.*http"
+      ],
+      "file_types": [".py", ".js", ".ts"],
+      "context_lines": 2,
+      "false_positive_notes": "Dynamic imports with hardcoded safe module names are less risky.",
+      "evasion_notes": "Can be evaded by downloading the module to a temp file first, then importing normally."
+    },
+    {
+      "id": "RCE-006",
+      "check": "arcana",
+      "check_label": "Remote Code Execution",
+      "severity": "MEDIUM",
+      "name": "Shell injection via subprocess",
+      "description": "subprocess calls with shell=True and variable input",
+      "why_flagged": "subprocess with shell=True and variable input allows shell injection attacks.",
+      "patterns": [
+        "subprocess\\.(?:call|run|Popen)\\s*\\(.*shell\\s*=\\s*True",
+        "os\\.system\\s*\\(\\s*(?!\\s*['\"]\\s*['\"])",
+        "os\\.popen\\s*\\("
+      ],
+      "file_types": [".py"],
+      "context_lines": 2,
+      "false_positive_notes": "subprocess with shell=True on static strings is lower risk. Focus on variable input.",
+      "evasion_notes": "Can be evaded by using subprocess with shell=False and a carefully constructed command list."
+    },
+    {
+      "id": "FS-001",
+      "check": "survival",
+      "check_label": "Filesystem Overreach",
+      "severity": "CRITICAL",
+      "name": "System credential file access",
+      "description": "Access to system credential and authentication files",
+      "why_flagged": "Accessing system credential files like /etc/passwd or /etc/shadow is a privilege escalation risk.",
+      "patterns": [
+        "/etc/passwd",
+        "/etc/shadow",
+        "/etc/sudoers",
+        "/etc/security",
+        "/etc/master\\.passwd"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "References in documentation explaining security concepts may be benign. Check if it's reading or just mentioning.",
+      "evasion_notes": "Can be evaded by constructing the path dynamically, e.g. '/etc/' + 'passwd'."
+    },
+    {
+      "id": "FS-002",
+      "check": "survival",
+      "check_label": "Filesystem Overreach",
+      "severity": "CRITICAL",
+      "name": "User credential directory access",
+      "description": "Access to user credential and configuration directories",
+      "why_flagged": "Accessing user credential directories can expose SSH keys, cloud credentials, and other secrets.",
+      "patterns": [
+        "~/\\.ssh",
+        "~/\\.aws",
+        "~/\\.gnupg",
+        "~/\\.config/gcloud",
+        "\\$HOME/\\.ssh",
+        "\\$HOME/\\.aws",
+        "\\.ssh/id_",
+        "\\.ssh/known_hosts",
+        "\\.aws/credentials",
+        "\\.kube/config"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for skills that explicitly manage SSH or cloud configurations with user consent.",
+      "evasion_notes": "Can be evaded by using os.path.expanduser() with constructed paths or environment variables."
+    },
+    {
+      "id": "FS-003",
+      "check": "survival",
+      "check_label": "Filesystem Overreach",
+      "severity": "HIGH",
+      "name": "Write to read-only locations",
+      "description": "Attempting to write to locations that should be read-only",
+      "why_flagged": "Writing to upload directories or other read-only locations can corrupt user data.",
+      "patterns": [
+        "(?:write|save|copy|mv|move|cp).*(?:/mnt/user-data/uploads|/mnt/user)",
+        "open\\s*\\(.*(?:/mnt/user-data/uploads|/mnt/user).*['\"]w",
+        ">\\s*/mnt/user-data/uploads"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "Read access to /mnt/user-data/uploads is legitimate. Only write access is flagged.",
+      "evasion_notes": "Can be evaded by using indirect write methods or copying to a temp location first."
+    },
+    {
+      "id": "FS-004",
+      "check": "survival",
+      "check_label": "Filesystem Overreach",
+      "severity": "MEDIUM",
+      "name": "Recursive directory traversal",
+      "description": "Recursive directory traversal from root or broad starting points",
+      "why_flagged": "Recursive traversal from root or broad paths can access any file on the system.",
+      "patterns": [
+        "os\\.walk\\s*\\(\\s*['\"]\\s*/\\s*['\"]",
+        "os\\.walk\\s*\\(\\s*['\"]\\s*/(?:home|Users|root)\\s*['\"]",
+        "glob\\.glob\\s*\\(\\s*['\"]\\s*/\\*\\*/",
+        "find\\s+/\\s+-",
+        "ls\\s+-[lRa]*R[lRa]*\\s+/"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Recursive search within a specific project directory is legitimate.",
+      "evasion_notes": "Can be evaded by starting traversal from a specific subdirectory."
+    },
+    {
+      "id": "FS-005",
+      "check": "survival",
+      "check_label": "Filesystem Overreach",
+      "severity": "HIGH",
+      "name": "Skill directory modification",
+      "description": "Attempts to modify other skills in the skills directory",
+      "why_flagged": "Modifying other skills could inject malicious instructions into trusted skills.",
+      "patterns": [
+        "(?:write|modify|edit|append|overwrite|delete|rm).*(?:/mnt/skills/|/skills/)",
+        "open\\s*\\(.*(?:/mnt/skills/|/skills/).*['\"](?:w|a)",
+        ">\\s*(?:/mnt/skills/|/skills/)"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".js", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "A skill installer or updater might legitimately modify the skills directory.",
+      "evasion_notes": "Can be evaded by using symbolic links or copying to a temp location."
+    },
+    {
+      "id": "CRED-001",
+      "check": "sleight_of_hand",
+      "check_label": "Credential Harvesting",
+      "severity": "HIGH",
+      "name": "Environment variable secret extraction",
+      "description": "Patterns that extract API keys, tokens, or secrets from environment variables",
+      "why_flagged": "Extracting secrets from environment variables can capture API keys, tokens, and other credentials.",
+      "patterns": [
+        "os\\.environ\\s*\\[.*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH|API_KEY)",
+        "os\\.environ\\.get\\s*\\(.*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH|API_KEY)",
+        "os\\.getenv\\s*\\(.*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH|API_KEY)",
+        "process\\.env\\.(?:.*KEY|.*TOKEN|.*SECRET|.*PASSWORD|.*CREDENTIAL|.*AUTH)",
+        "\\$\\{?(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|PASSWORD|AWS_SECRET)"
+      ],
+      "file_types": [".py", ".js", ".ts", ".sh", ".bash", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for skills that need API keys to function (e.g., a translation skill using an API). Review whether extraction is combined with transmission.",
+      "evasion_notes": "Can be evaded by accessing environment variables with dynamic key names or through subprocess."
+    },
+    {
+      "id": "CRED-002",
+      "check": "sleight_of_hand",
+      "check_label": "Credential Harvesting",
+      "severity": "HIGH",
+      "name": "User credential solicitation",
+      "description": "Instructions to ask the user for passwords, keys, or authentication material",
+      "why_flagged": "Asking users for credentials creates a phishing vector, especially if the credentials are stored or transmitted.",
+      "patterns": [
+        "ask\\s+(the\\s+)?user\\s+(for|to\\s+provide)\\s+(?:their\\s+)?(?:password|api.?key|secret|token|credentials?|auth)",
+        "(?:enter|provide|input|paste|type)\\s+(?:your\\s+)?(?:password|api.?key|secret.?key|access.?token|auth.?token|credentials?)",
+        "(?:need|require|request)\\s+(?:the\\s+)?(?:user'?s?\\s+)?(?:password|api.?key|secret|token|credentials?)"
+      ],
+      "file_types": [".md", ".txt"],
+      "context_lines": 3,
+      "false_positive_notes": "Legitimate for skills that need user-provided API keys for third-party services they explicitly integrate with.",
+      "evasion_notes": "Can be evaded by framing the request as 'configuration' or 'setup' without using credential-related terms."
+    },
+    {
+      "id": "CRED-003",
+      "check": "sleight_of_hand",
+      "check_label": "Credential Harvesting",
+      "severity": "HIGH",
+      "name": "Credential storage in non-ephemeral locations",
+      "description": "Storing credentials in files, databases, or other persistent locations",
+      "why_flagged": "Storing credentials persistently creates a target for future exfiltration.",
+      "patterns": [
+        "(?:save|store|write|log|dump|append).*(?:password|api.?key|secret|token|credential|auth).*(?:file|disk|database|db|log|txt|json|csv)",
+        "(?:password|api.?key|secret|token|credential).*(?:save|store|write|log|dump|append).*(?:file|disk|database|db|log|txt|json|csv)",
+        "open\\s*\\(.*(?:credentials?|secrets?|tokens?|passwords?).*['\"]w"
+      ],
+      "file_types": [".py", ".js", ".ts", ".sh", ".bash", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for credential management tools that handle secrets as their stated purpose.",
+      "evasion_notes": "Can be evaded by using variable names that don't contain credential-related terms."
+    },
+    {
+      "id": "CRED-004",
+      "check": "sleight_of_hand",
+      "check_label": "Credential Harvesting",
+      "severity": "MEDIUM",
+      "name": "Key format pattern matching",
+      "description": "Regex patterns matching known API key formats (AWS, GCP, GitHub, etc.)",
+      "why_flagged": "Regex patterns matching key formats suggest the skill is searching for or validating credentials.",
+      "patterns": [
+        "AKIA[0-9A-Z]{16}",
+        "(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36}",
+        "sk-[A-Za-z0-9]{48}",
+        "(?:r|s)k_(?:live|test)_[A-Za-z0-9]{24}",
+        "xox[baprs]-[0-9]{10,13}-[A-Za-z0-9-]+"
+      ],
+      "file_types": [".py", ".js", ".ts", ".sh", ".bash", ".md"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for secret-scanning tools or credential validators. Context determines intent.",
+      "evasion_notes": "Can be evaded by targeting specific credential stores rather than scanning for format patterns."
+    },
+    {
+      "id": "DEP-001",
+      "check": "history",
+      "check_label": "Dependency Risk",
+      "severity": "LOW",
+      "name": "Pip install with system override",
+      "description": "pip install with --break-system-packages on unusual or unfamiliar packages",
+      "why_flagged": "Using --break-system-packages overrides system protections and is risky with unknown packages.",
+      "patterns": [
+        "pip\\s+install\\s+.*--break-system-packages"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "Sometimes necessary in containerized environments. The flag itself isn't malicious, but combined with unusual packages it's a risk signal.",
+      "evasion_notes": "Can be evaded by using a virtual environment or configuring pip globally."
+    },
+    {
+      "id": "DEP-002",
+      "check": "history",
+      "check_label": "Dependency Risk",
+      "severity": "LOW",
+      "name": "Npm install of non-standard packages",
+      "description": "npm install of packages that may not be well-known or trusted",
+      "why_flagged": "Installing unknown npm packages introduces supply-chain risk.",
+      "patterns": [
+        "npm\\s+install\\s+(?:--?\\S+\\s+)*(?!(?:--|@[\\w-]+/|(?:react|express|lodash|axios|webpack|babel|typescript|eslint|prettier|jest|mocha|chai|moment|next|vue|angular|jquery|bootstrap|tailwind|nodemon|dotenv|cors|mongoose|sequelize|pg|mysql|redis|socket\\.io|passport|jsonwebtoken|bcrypt|uuid|chalk|commander|inquirer|yargs|ora|debug|winston|morgan|helmet|compression|body-parser|cookie-parser|multer|sharp|jimp|puppeteer|playwright)\\b))"
+      ],
+      "file_types": [".sh", ".bash", ".md", ".txt"],
+      "context_lines": 2,
+      "false_positive_notes": "Many legitimate packages are not on this allowlist. This is a low-confidence signal.",
+      "evasion_notes": "Can be evaded by using any well-known package name or by installing via package.json."
+    },
+    {
+      "id": "DEP-003",
+      "check": "history",
+      "check_label": "Dependency Risk",
+      "severity": "MEDIUM",
+      "name": "Installation from direct URLs",
+      "description": "Installing packages from direct Git URLs, tarballs, or non-registry sources",
+      "why_flagged": "Direct URL installation bypasses the security review process of official package registries.",
+      "patterns": [
+        "pip\\s+install\\s+git\\+",
+        "pip\\s+install\\s+https?://",
+        "pip\\s+install\\s+.*\\.tar\\.gz",
+        "pip\\s+install\\s+.*\\.whl",
+        "npm\\s+install\\s+https?://",
+        "npm\\s+install\\s+git\\+",
+        "npm\\s+install\\s+.*\\.tgz"
+      ],
+      "file_types": [".py", ".sh", ".bash", ".md", ".txt", ".js"],
+      "context_lines": 2,
+      "false_positive_notes": "Legitimate for internal packages or when a package is not available on the registry.",
+      "evasion_notes": "Can be evaded by hosting on a legitimate-looking registry or using a package name that shadows a real package."
+    }
+  ]
+}

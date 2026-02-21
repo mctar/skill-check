@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+PRD.md
+IMPLEMENTATION_PLAN.md
+files.zip
+skill-check.zip
